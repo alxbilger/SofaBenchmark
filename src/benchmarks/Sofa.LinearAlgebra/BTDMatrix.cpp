@@ -24,19 +24,20 @@ static void prepareData(benchmark::State& state, sofa::linearalgebra::BTDMatrix<
         }
     }
 
-    auto randIndices = RandomValuePool<sofa::Index, maxSubIterations * 2>::get();
-    for (auto& id : randIndices)
-    {
-        id *= N;
-    }
+    // Only the blocks in the tridiagonal band are stored in the matrix: the block column is chosen
+    // among the neighbors of the block row, otherwise most of the contributions would be ignored.
+    const auto& randIndices = RandomValuePool<sofa::Index, maxSubIterations * 2>::get();
     indices.reserve(state.range(0));
     for (int64_t i = 0; i < state.range(0) * 2; i += 2)
     {
-        indices.emplace_back(randIndices[i], randIndices[i+1]);
+        const sofa::Index blockRow = randIndices[i] + 1;
+        const sofa::Index blockCol = blockRow - 1 + randIndices[i + 1] % 3;
+        indices.emplace_back(static_cast<sofa::Index>(blockRow * N), static_cast<sofa::Index>(blockCol * N));
     }
 
     const auto max = *std::max_element(randIndices.begin(), randIndices.end());
-    matrix.resize(N * ((max+N) / N), N * ((max+N) / N));
+    const auto nbBlocks = max + 3; // blockCol is at most max + 2
+    matrix.resize(N * nbBlocks, N * nbBlocks);
 }
 
 template<std::size_t N, typename T>
@@ -55,7 +56,7 @@ static void BM_BTDMatrix_add(benchmark::State& state)
             {
                 for (sofa::Index k = 0; k < N; ++k)
                 {
-                    matrix.add(indices[i].first, indices[i].second, matricesToAdd[i](j, k));
+                    matrix.add(indices[i].first + j, indices[i].second + k, matricesToAdd[i](j, k));
                 }
             }
         }
